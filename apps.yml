@@ -1,0 +1,55 @@
+services:
+  # === 第一個網站 (Nginx) ===
+  web-a:
+    image: nginx:alpine
+    networks:
+      - proxy-net
+    volumes:
+      # 【修改重點】掛載下面定義的 weba 專屬磁碟，並放到 Nginx 預設路徑
+      - nfs-weba-data:/usr/share/nginx/html
+    deploy:
+      replicas: 3
+      labels:
+        - "traefik.enable=true" # 允許被 Traefik 代理
+        - "traefik.docker.network=proxy-net"   # 【重點新增】
+        - "traefik.http.routers.weba.entrypoints=web" # 【明確指路】聽 80(web) 的入口
+        - "traefik.http.routers.weba.rule=Host(`weba.local`)" # 當訪客網址是 weba.local 時，轉發過來
+        - "traefik.http.services.weba.loadbalancer.server.port=80" # 轉發到 Container 內部的 80 port
+
+  # === 第二個網站 (Apache) ===
+  web-b:
+    image: httpd:alpine
+    networks:
+      - proxy-net
+    volumes:
+      # 掛載最下面定義的那個 NFS 雲端磁碟，並指定放進容器的哪裡
+      - nfs-web-data:/usr/local/apache2/htdocs
+    deploy:
+      replicas: 3
+      labels:
+        - "traefik.enable=true"
+        - "traefik.docker.network=proxy-net"   # 【重點新增】
+        - "traefik.http.routers.webb.entrypoints=web" # 【明確指路】
+        - "traefik.http.routers.webb.rule=Host(`webb.local`)" # 當訪客網址是 webb.local 時，轉發過來
+        - "traefik.http.services.webb.loadbalancer.server.port=80"
+
+# 【重點新增】在這裡告訴 Docker 拿哪台機器的硬碟來用
+volumes:
+  # 【新增】給 Web A 用的雲端磁碟
+  nfs-weba-data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=192.168.88.91,rw,nolock
+      device: ":/nfs_share/nginx/html"  # 指引到伺服器上的新資料夾
+
+  nfs-web-data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=192.168.88.91,rw,nolock
+      device: ":/nfs_share/apache2/htdocs"
+
+networks:
+  proxy-net:
+    external: true
