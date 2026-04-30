@@ -1,5 +1,5 @@
 # theme: jekyll-theme-minimal
-remote_theme: sighingnow/jekyll-gitbook
+remote_theme: pages-themes/cayman
 title: 我的專案 1
 longtitle: 我的專案 2
 description: 專案說明文字
