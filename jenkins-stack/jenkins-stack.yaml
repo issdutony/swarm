@@ -1,0 +1,84 @@
+networks:
+    # 建立 overlay 網路，讓跨節點的 Controller 與 Agent 可以互相通訊
+    jenkins-net:
+        driver: overlay
+
+#volumes:
+    # Jenkins Controller 的資料持久化卷
+    # 注意：在此範例中，為了確保資料不遺失，將 Controller 綁定在 swarm-1，使用 local volume。
+    # 若有 GlusterFS/NFS 等共享儲存，可改為指定對應的 driver。
+#    jenkins_data:
+#        driver: local
+
+services:
+    # Jenkins Controller 服務
+    controller:
+        image: jenkins/jenkins:lts-jdk21
+        # 由於宿主機 volume 權限問題，初次啟動時可先用 root，或將宿主機目錄 chown 給 jenkins user (uid 1000)
+        user: root
+        ports:
+            # Jenkins Web UI 的 port
+            - "8080:8080"
+            # Jenkins Agent 透過 JNLP 連線使用的 port
+            - "50000:50000"
+        networks:
+            - jenkins-net
+        volumes:
+            # 將 jenkins 的設定與資料掛載出來
+            - /mnt/glusterfs/jenkins_home:/var/jenkins_home
+        deploy:
+            placement:
+                constraints:
+                    # 強制 Controller 只能在 swarm-1 上執行，避免 volume 飄移遺失資料
+                    - node.hostname == swarm-1
+            restart_policy:
+                condition: on-failure
+
+    # 運行在 swarm-2 的 Agent
+    agent-2:
+        image: rd/inbound-agent:latest-jdk21
+        # 在 Agent 容器中使用 root，最主要目的是無痛存取 Host 的 docker.sock
+        user: root
+        environment:
+            # Controller 的內部網址，使用 service name 進行解析
+            - JENKINS_URL=http://swarm-1:8080
+            # [重要] 這裡需要填寫在 Controller 建立 Node 後取得的 Secret
+            - JENKINS_SECRET=65a3726e82db03c4ac2d60ad5b79d2144f95668100fce8ae33ed8852b0851599
+            - JENKINS_AGENT_NAME=swarm-agent-swarm-2
+            - JENKINS_WEB_SOCKET=true # 啟用 WebSocket 模式，可以免去處理 50000 port 的網路防火牆問題
+        networks:
+            - jenkins-net
+        volumes:
+            # DooD 的核心：將宿主機的 Docker Socket 掛載進 Agent 容器
+            - /var/run/docker.sock:/var/run/docker.sock
+            # [建議] 為了讓 Agent 內用 docker run 掛載 volume 時，路徑能與宿主機一致，建議掛載一個工作目錄
+            - /home/jenkins/agent:/home/jenkins/agent
+        deploy:
+            placement:
+                constraints:
+                    # 限制這個服務只在 swarm-2 執行
+                    - node.hostname == swarm-2
+            restart_policy:
+                condition: none
+
+    # 運行在 swarm-3 的 Agent
+    agent-3:
+        image: rd/inbound-agent:latest-jdk21
+        user: root
+        environment:
+            - JENKINS_URL=http://swarm-1:8080
+            - JENKINS_SECRET=ff8fa8af51edf210c618a552aeee5ca4a7fd375139aec5f97865d88b440631dd
+            - JENKINS_AGENT_NAME=swarm-agent-swarm-3
+            - JENKINS_WEB_SOCKET=true
+        networks:
+            - jenkins-net
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock
+            - /home/jenkins/agent:/home/jenkins/agent
+        deploy:
+            placement:
+                constraints:
+                    # 限制這個服務只在 swarm-3 執行
+                    - node.hostname == swarm-3
+            restart_policy:
+                condition: none
