@@ -1,4 +1,4 @@
 # theme: jekyll-theme-minimal
-remote_theme: pages-themes/minimal
+remote_theme: pages-themes/slate
 title: 我的作品集
 description: 這裡整合了我所有的 Swarm 與 Ceph 專案
