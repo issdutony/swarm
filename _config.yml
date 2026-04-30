@@ -1,5 +1,7 @@
 # theme: jekyll-theme-minimal
-remote_theme: pages-themes/cayman
+remote_theme: pages-themes/primer
+plugins:
+- jekyll-remote-theme
 title: 我的專案 1
 longtitle: 我的專案 2
 description: 專案說明文字
